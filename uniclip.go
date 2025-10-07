@@ -2,17 +2,13 @@ package main
 
 import (
 	"bufio"
-	"bytes"
-	"compress/flate"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/gob"
 	"errors"
 	"fmt"
-	"golang.org/x/crypto/ssh/terminal"
 	"io"
-	"io/ioutil"
 	"net"
 	"os"
 	"os/exec"
@@ -23,6 +19,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/scrypt"
+	"golang.org/x/term"
 )
 
 var (
@@ -72,7 +69,7 @@ func main() {
 		secure = true
 		os.Args = removeElemFromSlice(os.Args, i) // delete the secure option and run again
 		fmt.Print("Password for --secure: ")
-		password, _ = terminal.ReadPassword(int(syscall.Stdin))
+		password, _ = term.ReadPassword(int(syscall.Stdin))
 		fmt.Println()
 		main()
 		return
@@ -115,13 +112,14 @@ func makeServer() {
 		listenPortString = ":" + strconv.Itoa(port)
 	}
 	l, err := net.Listen("tcp4", listenPortString) //nolint // complains about binding to all interfaces
+	fmt.Println(listenPortString)
 	if err != nil {
 		handleError(err)
 		return
 	}
 	defer l.Close()
 	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
-	fmt.Println("Run", "`uniclip", getOutboundIP().String()+":"+port+"`", "to join this clipboard")
+	fmt.Println("Run", "`uniclip", "(0.0.0.0:"+port+")", "to join this clipboard")
 	fmt.Println()
 	for {
 		c, err := l.Accept()
@@ -305,27 +303,6 @@ func deriveKey(password, salt []byte) ([]byte, []byte, error) {
 	return key, salt, nil
 }
 
-func compress(str string) []byte {
-	var buf bytes.Buffer
-	zw, _ := flate.NewWriter(&buf, -1)
-	_, _ = zw.Write([]byte(str))
-	_ = zw.Close()
-	return buf.Bytes()
-}
-
-func decompress(b []byte) string {
-	var buf bytes.Buffer
-	_, _ = buf.Write(b)
-	zr := flate.NewReader(&buf)
-	decompressed, err := ioutil.ReadAll(zr)
-	if err != nil {
-		handleError(err)
-		return "Issues while decompressing clipboard"
-	}
-	_ = zr.Close()
-	return string(decompressed)
-}
-
 func runGetClipCommand() string {
 	var out []byte
 	var err error
@@ -410,18 +387,6 @@ func setLocalClip(s string) {
 		handleError(err)
 		return
 	}
-}
-
-func getOutboundIP() net.IP {
-	// https://stackoverflow.com/questions/23558425/how-do-i-get-the-local-ip-address-in-go/37382208#37382208
-	conn, err := net.Dial("udp", "8.8.8.8:80") // address can be anything. Doesn't even have to exist
-	if err != nil {
-		handleError(err)
-		return nil
-	}
-	defer conn.Close()
-	localAddr := conn.LocalAddr().(*net.UDPAddr)
-	return localAddr.IP
 }
 
 func handleError(err error) {

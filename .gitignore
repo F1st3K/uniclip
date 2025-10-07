@@ -2,5 +2,6 @@
 .vscode
 __debug_bin
 /uniclip
+uniclip.exe
 .idea
 /dist
